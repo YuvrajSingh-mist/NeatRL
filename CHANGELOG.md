@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2.5.9] - 2026-11-30
+
+### Changed
+- **A2C critic uses one-step TD instead of Monte Carlo `G`.** In `a2c_mlp`
+  and `a2c_cnn`, the critic loss is now
+  `MSE(V(s), r + γ V(s') (1 - done))` with `V(s') = 0` at terminals. The actor
+  is unchanged: still weighted by `A = G − V(s)` when `advantage=True`, or by
+  raw `G` when `advantage=False`. Matches classic one-step actor–critic for
+  the value head.
+
 ## [2.5.8] - 2026-11-14
 
 ### Added

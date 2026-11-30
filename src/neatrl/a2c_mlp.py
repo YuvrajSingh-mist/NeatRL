@@ -3,7 +3,8 @@
 By default the actor is weighted by the advantage ``A = G - V(s)``. Pass
 ``advantage=False`` to drop the baseline and weight by the raw return ``G``
 instead — the classic actor-critic / REINFORCE-with-critic form. The critic
-always regresses onto ``G`` either way.
+always regresses onto the one-step TD target
+``r + γ V(s') (1 - done)``, either way.
 
 The built-in ``ActorNet`` reads the action space the same way PPO does: a
 ``Discrete`` space keeps a categorical head, a ``Box`` space gets a Normal
@@ -366,6 +367,7 @@ def train_a2c(
 
     ``advantage=True`` (default) weights the actor by ``A = G - V(s)``.
     ``advantage=False`` weights it by the raw return ``G`` (no baseline).
+    The critic always fits the one-step TD target ``r + γ V(s') (1 - done)``.
     The critic always regresses onto ``G``.
     """
     # Update Config with passed arguments
@@ -530,6 +532,7 @@ def train_a2c(
         log_probs = []
         rewards = []
         values = []
+        dones = []
         entropies = []
 
         while True:
@@ -583,6 +586,9 @@ def train_a2c(
             rewards.append(
                 torch.tensor(reward, dtype=torch.float32).to(device).view(-1)
             )
+            dones.append(
+                torch.as_tensor(done, dtype=torch.float32, device=device).view(-1)
+            )
             next_obs = torch.Tensor(new_obs).to(device)
 
             if np.all(done):
@@ -594,10 +600,11 @@ def train_a2c(
 
         log_probs_tensor = torch.stack(log_probs)
         rewards_tensor = torch.stack(rewards)
+        dones_tensor = torch.stack(dones)
 
         values_tensor = torch.stack(values)
 
-        # Calculate returns (Monte Carlo)
+        # Actor still uses Monte Carlo G (and A = G - V when advantage=True).
         num_steps = len(rewards)
         returns = torch.zeros_like(rewards_tensor, dtype=torch.float32).to(device)
         rt = 0.0
@@ -609,10 +616,24 @@ def train_a2c(
         # No normalization either way (pure A2C).
         advantages = actor_policy_weight(returns, values_tensor, Config.advantage)
 
+        # Critic: one-step TD target  r + γ V(s') (1 - done). Bootstrap from the
+        # next stored V when available; otherwise from V(next_obs) if the
+        # rollout was cut before terminal.
+        with torch.no_grad():
+            next_values = torch.zeros_like(values_tensor)
+            if num_steps > 1:
+                next_values[:-1] = values_tensor[1:].detach()
+            if not bool(torch.all(dones_tensor[-1] > 0.5)):
+                next_values[-1] = critic_network(next_obs).flatten().detach()
+            td_targets = rewards_tensor + Config.gamma * next_values * (
+                1.0 - dones_tensor
+            )
+
         # Flatten for batch processing
         b_logprobs = log_probs_tensor.flatten()
         b_values = values_tensor.flatten()
         b_returns = returns.flatten()
+        b_td_targets = td_targets.flatten()
         b_advantages = advantages.flatten()
 
         # A2C Update - Single pass through data
@@ -631,8 +652,8 @@ def train_a2c(
                     }
                 )
 
-        # Critic Loss: MSE between value predictions and returns
-        critic_loss = F.mse_loss(b_values, b_returns)
+        # Critic Loss: MSE onto the TD target (not Monte Carlo G)
+        critic_loss = F.mse_loss(b_values, b_td_targets)
 
         # Optimize Actor
         actor_optim.zero_grad()

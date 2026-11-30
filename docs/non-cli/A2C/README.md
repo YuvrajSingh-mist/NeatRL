@@ -122,26 +122,28 @@ train_a2c_cnn(
 
 ## Algorithm Details
 
-Returns `G` are Monte Carlo estimates from the rollout. The critic always
-regresses onto them. The actor weight depends on `advantage`:
+Returns `G` are Monte Carlo estimates from the rollout (used by the actor).
+The critic always fits a one-step TD target. The actor weight depends on
+`advantage`:
 
 **`advantage=True` (default)**
 
 ```
 A_t = G_t − V(s_t)
 L_policy = −mean(log π(a_t|s_t) · A_t)
-L_value  = MSE(V(s_t), G_t)
+δ_t      = r_{t+1} + γ V(s_{t+1}) (1 − done) − V(s_t)
+L_value  = MSE(V(s_t), r_{t+1} + γ V(s_{t+1}) (1 − done))
 ```
 
 **`advantage=False`**
 
 ```
 L_policy = −mean(log π(a_t|s_t) · G_t)
-L_value  = MSE(V(s_t), G_t)
+L_value  = MSE(V(s_t), r_{t+1} + γ V(s_{t+1}) (1 − done))
 ```
 
-With the flag off the critic still trains, but its prediction is not subtracted
-from `G` for the actor update.
+With the flag off the critic still trains on the TD target, but its prediction
+is not subtracted from `G` for the actor update.
 
 ## Example Scripts
 

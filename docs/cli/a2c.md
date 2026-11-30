@@ -1,9 +1,10 @@
 # A2C — `neatrl train a2c`
 
-Actor-Critic: an actor picks actions, a critic scores states. By default the
-actor is weighted by the Monte Carlo advantage `A = G − V(s)`; the Python API
-also accepts `advantage=False` to weight by the raw return `G` instead (no
-baseline). The CLI always uses the default (`advantage=True`).
+Actor-Critic: an actor picks actions, a critic scores states with a one-step
+TD target. By default the actor is weighted by the Monte Carlo advantage
+`A = G − V(s)`; the Python API also accepts `advantage=False` to weight by the
+raw return `G` instead (no baseline). The CLI always uses the default
+(`advantage=True`).
 
 Discrete and continuous action spaces both work: the built-in actor picks a
 categorical head for `Discrete` and a Normal head for `Box`, same as PPO.

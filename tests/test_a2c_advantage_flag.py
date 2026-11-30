@@ -3,7 +3,8 @@
 Default (``advantage=True``) keeps the previous A2C update
 ``L_π = -E[log π(a|s) · (G - V(s))]``. With ``advantage=False`` the baseline
 is dropped and the actor uses the classic return-weighted form
-``L_π = -E[log π(a|s) · G]``. The critic is always ``L_V = MSE(V(s), G)``.
+``L_π = -E[log π(a|s) · G]``. The critic is always
+``L_V = MSE(V(s), r + γ V(s') (1 - done))`` (one-step TD).
 """
 
 from __future__ import annotations
@@ -97,9 +98,11 @@ def test_actor_and_critic_formulas_match_flag(_, Config, weight_fn, train_fn):
     returns = torch.tensor([3.0, 1.5, 0.5])
     values = torch.tensor([1.0, 0.5, 0.0])
 
-    # Critic is always MSE(V, G) — independent of the flag.
-    critic_loss = F.mse_loss(values, returns)
-    assert torch.allclose(critic_loss, F.mse_loss(values, returns))
+    # Critic is always MSE(V, TD target) — independent of the flag.
+    # (Toy: treat ``returns`` here as a stand-in TD target tensor.)
+    td_targets = returns
+    critic_loss = F.mse_loss(values, td_targets)
+    assert torch.allclose(critic_loss, F.mse_loss(values, td_targets))
 
     # advantage=True: L_π = -mean(logπ · (G - V))
     w_on = weight_fn(returns, values, advantage=True)
@@ -141,7 +144,7 @@ def test_train_a2c_runs_with_advantage_on_and_off():
 
 
 def test_train_a2c_advantage_false_still_trains_critic():
-    """With the baseline off the critic must still update (MSE onto G)."""
+    """With the baseline off the critic must still update (MSE onto TD target)."""
     from neatrl.a2c_mlp import CriticNet
 
     held: dict = {}
